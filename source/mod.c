@@ -15,6 +15,17 @@ static u8 *block;
 
 static u32 rd32(const u8 *p, int o) { return p[o] | p[o+1] << 8 | p[o+2] << 16 | (u32)p[o+3] << 24; }
 
+// the item loop at mission start counts down from n instead of n - 1, so it reads one record
+// past the table. that is whatever the last mission left in the heap, and now and then it
+// looks like a real item and crashes the draw code
+static void fix_item_loop(u32 *code)
+{
+    u32 *p = code + 0x2aa04 / 4;
+    if (p[0] != 0xe59601bc || p[1] != 0xea000007) { dbg("mod: other build, item loop not patched"); return; }
+    p[0] = 0xe59641bc;  // ldr r4, [r6, #444]
+    p[1] = 0xea000006;  // b to the "- 1"
+}
+
 int mod_load(const char *path, void *shell, void *helpers, void **pmod)
 {
     FILE *f = fopen(path, "rb");
@@ -42,6 +53,8 @@ int mod_load(const char *path, void *shell, void *helpers, void **pmod)
     fseek(f, 0, SEEK_SET);
     fread(base, 1, len, f);
     fclose(f);
+
+    if (len > 0x200 + 0x2aa0c) fix_item_loop((u32 *)(base + 0x200));
 
     ((u32 *)base)[-2] = 1;
     ((u32 *)base)[-1] = (u32)helpers;
